@@ -7,6 +7,8 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
+import main  # noqa: E402
+from config import Config  # noqa: E402
 from streaming import StreamingBuffer  # noqa: E402
 
 SR = 16000
@@ -47,3 +49,25 @@ def test_long_speech_is_committed_without_loss():
             heard.update(np.unique(buf.commit()))
     heard.update(np.unique(buf.clear()))
     assert heard == {chunk[0] for chunk in chunks}
+
+
+def test_slow_partial_decoding_catches_up(monkeypatch):
+    # Decoding takes 1.2 s and a chunk is 0.5 s: chunks wait in the queue meanwhile
+    clock = [0.0]
+    lags = []
+
+    def mic_stream(sample_rate, chunk_size):
+        for i in range(1, 61):
+            clock[0] = max(clock[0], i * chunk_size)  # the chunk has been recorded
+            lags.append(clock[0] - i * chunk_size)
+            yield SPEECH
+
+    class SlowEngine:
+        def transcribe_stream(self, audio):
+            clock[0] += 1.2
+            return "hello"
+
+    monkeypatch.setattr(main.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(main, "mic_stream", mic_stream)
+    main.run_mic(SlowEngine(), Config())
+    assert max(lags) < 2

@@ -55,7 +55,9 @@ def run_mic(engine: ASREngine, cfg: Config) -> None:
                     if text:
                         # Overwrite the current line — no newline
                         print(f"\r\033[K{text}", end="", flush=True)
-                last_partial_time = now
+                # Counted from the end of decoding: otherwise slow decoding runs on
+                # every chunk, falls behind and the full queue drops audio
+                last_partial_time = time.monotonic()
 
             if should_commit:
                 audio = buf.commit()
