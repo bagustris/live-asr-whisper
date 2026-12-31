@@ -12,7 +12,7 @@ import argparse
 import sys
 import time
 
-import numpy as np
+import soundfile as sf
 
 from asr_engine import ASREngine
 from audio import load_wav, mic_stream
@@ -44,7 +44,11 @@ def run_mic(engine: ASREngine, cfg: Config) -> None:
             should_commit = buf.push(chunk)
 
             now = time.monotonic()
-            if now - last_partial_time >= partial_interval:
+            if (
+                buf.has_speech
+                and not should_commit
+                and now - last_partial_time >= partial_interval
+            ):
                 window = buf.get_window()
                 if len(window) > 0:
                     text = engine.transcribe_stream(window)
@@ -65,12 +69,16 @@ def run_mic(engine: ASREngine, cfg: Config) -> None:
 
     except KeyboardInterrupt:
         # Flush whatever is left in the buffer
+        had_speech = buf.has_speech
         audio = buf.clear()
-        if len(audio) / cfg.sample_rate > cfg.min_segment_duration:
+        if had_speech and len(audio) / cfg.sample_rate > cfg.min_segment_duration:
             text = engine.transcribe_stream(audio)
             if text:
                 print(f"\r\033[K{text}", flush=True)
         print("\nStopped.", flush=True)
+    except RuntimeError as exc:  # no microphone, see mic_stream()
+        print(f"Error: {exc}", file=sys.stderr)
+        sys.exit(1)
 
 
 # ---------------------------------------------------------------------------
@@ -81,7 +89,7 @@ def run_wav(engine: ASREngine, cfg: Config, path: str) -> None:
     """Transcribe a WAV file and print results."""
     try:
         audio, _ = load_wav(path, target_sr=cfg.sample_rate)
-    except (ValueError, FileNotFoundError) as exc:
+    except (ValueError, OSError, sf.LibsndfileError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         sys.exit(1)
 
