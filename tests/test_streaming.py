@@ -4,10 +4,12 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 import main  # noqa: E402
+from asr_engine import resample  # noqa: E402
 from config import Config  # noqa: E402
 from streaming import StreamingBuffer  # noqa: E402
 
@@ -71,3 +73,12 @@ def test_slow_partial_decoding_catches_up(monkeypatch):
     monkeypatch.setattr(main, "mic_stream", mic_stream)
     main.run_mic(SlowEngine(), Config())
     assert max(lags) < 2
+
+
+@pytest.mark.parametrize("sample_rate", [8000, 16000, 44100])
+def test_audio_is_resampled_for_whisper(sample_rate):
+    t = np.arange(sample_rate) / sample_rate
+    audio = resample(np.sin(2 * np.pi * 440 * t).astype(np.float32), sample_rate)
+    assert abs(len(audio) - 16000) <= 32
+    spectrum = np.abs(np.fft.rfft(audio, 16000))
+    assert spectrum.argmax() == 440

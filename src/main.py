@@ -233,7 +233,7 @@ def main() -> None:
 
     print(f"Loading model '{cfg.model_name}' …", flush=True)
     try:
-        engine = ASREngine(cfg.model_name, cfg.threads, cfg.language)
+        engine = ASREngine(cfg.model_name, cfg.threads, cfg.language, cfg.sample_rate)
     except Exception as exc:
         print(f"Failed to load model: {exc}", file=sys.stderr)
         sys.exit(1)
