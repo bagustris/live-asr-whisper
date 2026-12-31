@@ -20,7 +20,10 @@ class StreamingBuffer:
       - On commit, retain a short overlap so the next segment can hear the tail
         of the last word and avoid cutoffs.
 
-    Max buffer is capped at 60 seconds to prevent unbounded memory growth when
+    A segment is only committed once it contains speech. Whisper invents text for
+    pure silence, so silence is neither kept (beyond a short lead-in) nor decoded.
+
+    The buffer is committed at 60 seconds to prevent unbounded memory growth when
     the user speaks for a very long time without pausing.
     """
 
@@ -45,6 +48,7 @@ class StreamingBuffer:
 
         self._buffer: np.ndarray = np.empty(0, dtype=np.float32)
         self._silence_frames: int = 0  # consecutive silent frames seen
+        self.has_speech: bool = False  # the current segment contains speech
 
     # ------------------------------------------------------------------
     # Public API
@@ -59,15 +63,21 @@ class StreamingBuffer:
         """
         self._buffer = np.concatenate([self._buffer, chunk])
 
-        # Trim if we exceed the hard cap
-        if len(self._buffer) > self.max_frames:
-            self._buffer = self._buffer[-self.max_frames :]
-
         # Track consecutive silence
         if rms_energy(chunk) < self.silence_threshold:
             self._silence_frames += len(chunk)
         else:
             self._silence_frames = 0
+            self.has_speech = True
+
+        if not self.has_speech:
+            # Keep the last chunk only: it may hold the soft onset of a word
+            self._buffer = self._buffer[-max(self.overlap_frames, len(chunk)) :]
+            return False
+
+        # Commit at the hard cap instead of dropping the oldest speech
+        if len(self._buffer) >= self.max_frames:
+            return True
 
         has_enough_audio = len(self._buffer) >= self.min_segment_frames
         silence_long_enough = self._silence_frames >= self.silence_frames_needed
@@ -97,6 +107,7 @@ class StreamingBuffer:
         else:
             self._buffer = np.empty(0, dtype=np.float32)
         self._silence_frames = 0
+        self.has_speech = False
         return committed
 
     def clear(self) -> np.ndarray:
@@ -104,6 +115,7 @@ class StreamingBuffer:
         audio = self._buffer.copy()
         self._buffer = np.empty(0, dtype=np.float32)
         self._silence_frames = 0
+        self.has_speech = False
         return audio
 
     @property

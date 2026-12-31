@@ -64,7 +64,7 @@ usage: asr [-h] (--mic | --wav FILE) [--model NAME] [--language LANG]
 | `--model NAME` | `small` | Model size (`tiny`/`base`/`small`/`medium`/`large-v3`) or local path |
 | `--language LANG` | `en` | Language code (e.g. `fr`, `de`) or `auto` for detection |
 | `--threads N` | `4` | CTranslate2 CPU threads |
-| `--sample-rate HZ` | `16000` | Audio sample rate (Whisper expects 16 kHz) |
+| `--sample-rate HZ` | `16000` | Audio sample rate of the microphone or file (resampled to 16 kHz for Whisper) |
 | `--chunk-size SEC` | `0.5` | Microphone chunk duration in seconds |
 | `--window-size SEC` | `5.0` | Sliding decode window in seconds |
 | `--silence-threshold RMS` | `0.01` | RMS energy below this is silence |
